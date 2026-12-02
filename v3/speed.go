@@ -3,6 +3,7 @@ package pb
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"time"
 
 	"github.com/VividCortex/ewma"
@@ -69,7 +70,8 @@ func getSpeedObj(state *State) (s *speed) {
 	return
 }
 
-// ElementSpeed calculates current speed by EWMA
+// ElementSpeed calculates current speed by EWMA. Positive speeds below one
+// unit per second are shown with up to two significant digits.
 // Optionally can take one or two string arguments.
 // First string will be used as value for format speed, default is "%s p/s".
 // Second string will be used when speed not available, default is "? p/s"
@@ -79,5 +81,14 @@ var ElementSpeed ElementFunc = func(state *State, args ...string) string {
 	if sp == 0 {
 		return argsHelper(args).getNotEmptyOr(1, "? p/s")
 	}
-	return fmt.Sprintf(argsHelper(args).getNotEmptyOr(0, "%s p/s"), state.Format(int64(round(sp))))
+	var value string
+	if sp > 0 && sp < 1 {
+		value = strconv.FormatFloat(sp, 'g', 2, 64)
+		if state.GetBool(Bytes) {
+			value += " B"
+		}
+	} else {
+		value = state.Format(int64(round(sp)))
+	}
+	return fmt.Sprintf(argsHelper(args).getNotEmptyOr(0, "%s p/s"), value)
 }

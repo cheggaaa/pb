@@ -178,6 +178,24 @@ func TestElementSpeed(t *testing.T) {
 	}
 }
 
+func TestElementSpeedBelowOnePerSecond(t *testing.T) {
+	for _, tt := range []struct {
+		bytes bool
+		want  string
+	}{
+		{false, "0.25 per second"},
+		{true, "0.25 B per second"},
+	} {
+		st := testState(100, 0, 0, tt.bytes)
+		st.id = 1
+		testElementBarString(t, st, ElementSpeed, "? p/s")
+		st.id++
+		st.current++
+		st.time = st.time.Add(4 * time.Second)
+		testElementBarString(t, st, ElementSpeed, tt.want, "%s per second")
+	}
+}
+
 func TestElementRemainingTime(t *testing.T) {
 	var state = testState(100, 0, 0, false)
 	state.time = time.Now()
