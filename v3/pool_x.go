@@ -6,7 +6,6 @@ package pb
 import (
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/cheggaaa/pb/v3/termutil"
 )
@@ -35,11 +34,7 @@ func (p *Pool) render(first bool, rows, cols int) (out string, isFinished bool) 
 	bars, isFinished := p.visibleBars(rows)
 	for _, bar := range bars {
 		bar.SetWidth(cols)
-		result := bar.String()
-		if r := cols - CellCount(result); r > 0 {
-			result += strings.Repeat(" ", r)
-		}
-		out += fmt.Sprintf("\r%s\n", result)
+		out += fmt.Sprintf("\r%s\n", fitPoolLine(bar.String(), cols))
 	}
 	if !first && len(bars) < p.lastBarsCount {
 		// erase the lines of the bars that left the frame

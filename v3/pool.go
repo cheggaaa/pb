@@ -4,6 +4,7 @@ package pb
 
 import (
 	"io"
+	"strings"
 	"sync"
 	"time"
 
@@ -76,6 +77,17 @@ func (p *Pool) visibleBars(rows int) (bars []*ProgressBar, finished bool) {
 		bars = bars[len(bars)-rows:]
 	}
 	return
+}
+
+func fitPoolLine(line string, cols int) string {
+	if cols <= 0 {
+		return line
+	}
+	width := CellCount(line)
+	if width > cols {
+		return StripString(line, cols)
+	}
+	return line + strings.Repeat(" ", cols-width)
 }
 
 func (p *Pool) Start() (err error) {
