@@ -131,6 +131,25 @@ func TestPoolCleanedBarsFreeRows(t *testing.T) {
 	}
 }
 
+func TestPoolFitsStaticTemplatesToTerminalWidth(t *testing.T) {
+	pool := NewPool(
+		poolTestBar("\x1b[32mBuild 界 documentation\x1b[0m", false),
+		poolTestBar("Tests", false),
+	)
+	for _, tc := range []struct {
+		width int
+		want  string
+	}{
+		{8, "\r\x1b[32mBuild 界\x1b[0m\n\rTests   \n"},
+		{0, "\r\x1b[32mBuild 界 documentation\x1b[0m\n\rTests\n"},
+	} {
+		frame, _ := pool.render(true, 5, tc.width)
+		if frame != tc.want {
+			t.Errorf("width %d: frame = %q, want %q", tc.width, frame, tc.want)
+		}
+	}
+}
+
 // lateWriter counts writes that land after done is set
 type lateWriter struct{ done, late atomic.Int32 }
 

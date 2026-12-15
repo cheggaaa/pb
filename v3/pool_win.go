@@ -24,11 +24,7 @@ func (p *Pool) print(first bool) bool {
 	}
 	bars, isFinished := p.visibleBars(0)
 	for _, bar := range bars {
-		result := bar.String()
-		if r := cols - CellCount(result); r > 0 {
-			result += strings.Repeat(" ", r)
-		}
-		out += fmt.Sprintf("\r%s\n", result)
+		out += fmt.Sprintf("\r%s\n", fitPoolLine(bar.String(), cols))
 	}
 	// blank the lines of the bars that left the frame
 	var blanks int
