@@ -171,3 +171,38 @@ func TestPoolAddRacesStartAndFinish(t *testing.T) {
 		}
 	}
 }
+
+func stopPool(t *testing.T, pool *Pool) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- pool.Stop() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Stop: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Stop did not return")
+	}
+}
+
+func TestPoolStopBeforeStart(t *testing.T) {
+	pool := NewPool(New(10))
+	stopPool(t, pool)
+	// A second Stop is a no-op as well.
+	stopPool(t, pool)
+}
+
+func TestPoolStopAfterStart(t *testing.T) {
+	pool := NewPool(New(10))
+	pool.Output = new(bytes.Buffer)
+	pool.RefreshRate = 50 * time.Millisecond
+	// Start needs a terminal and may fail in tests; Stop must return
+	// either way, and a custom RefreshRate must survive Start.
+	_ = pool.Start()
+	if pool.RefreshRate != 50*time.Millisecond {
+		t.Errorf("RefreshRate = %v, want 50ms", pool.RefreshRate)
+	}
+	stopPool(t, pool)
+	stopPool(t, pool)
+}
