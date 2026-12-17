@@ -37,7 +37,7 @@ type Pool struct {
 	shutdownCh    chan struct{}
 	workerCh      chan struct{}
 	m             sync.Mutex
-	finishOnce    sync.Once
+	started       bool
 }
 
 // Add progress bars.
@@ -78,18 +78,27 @@ func (p *Pool) visibleBars(rows int) (bars []*ProgressBar, finished bool) {
 	return
 }
 
+// Start starts the pool writer. Starting an already started pool is a no-op.
 func (p *Pool) Start() (err error) {
-	p.RefreshRate = defaultRefreshRate
+	p.m.Lock()
+	defer p.m.Unlock()
+	if p.started {
+		return nil
+	}
+	if p.RefreshRate == 0 {
+		p.RefreshRate = defaultRefreshRate
+	}
 	p.shutdownCh, err = termutil.RawModeOn()
 	if err != nil {
-		return
+		return err
 	}
 	p.workerCh = make(chan struct{})
-	go p.writer()
-	return
+	p.started = true
+	go p.writer(p.shutdownCh, p.workerCh)
+	return nil
 }
 
-func (p *Pool) writer() {
+func (p *Pool) writer(shutdownCh, workerCh chan struct{}) {
 	var first = true
 	defer func() {
 		if first == false {
@@ -98,7 +107,7 @@ func (p *Pool) writer() {
 			p.print(true)
 			p.print(false)
 		}
-		close(p.workerCh)
+		close(workerCh)
 	}()
 
 	for {
@@ -109,24 +118,30 @@ func (p *Pool) writer() {
 				return
 			}
 			first = false
-		case <-p.shutdownCh:
+		case <-shutdownCh:
 			return
 		}
 	}
 }
 
-// Restore terminal state and close pool
+// Stop restores the terminal state and closes the pool. Stopping a pool
+// that was never started, failed to start, or was already stopped is a
+// no-op; in particular it does not touch the terminal, which may belong
+// to another running pool.
 func (p *Pool) Stop() error {
-	p.finishOnce.Do(func() {
-		if p.shutdownCh != nil {
-			close(p.shutdownCh)
-		}
-	})
+	p.m.Lock()
+	if !p.started {
+		p.m.Unlock()
+		return nil
+	}
+	p.started = false
+	shutdownCh, workerCh := p.shutdownCh, p.workerCh
+	p.m.Unlock()
+
+	close(shutdownCh)
 
 	// Wait for the worker to complete
-	select {
-	case <-p.workerCh:
-	}
+	<-workerCh
 
 	return termutil.RawModeOff()
 }
