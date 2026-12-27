@@ -9,6 +9,8 @@ import (
 	"os"
 	"syscall"
 	"unsafe"
+
+	"golang.org/x/sys/unix"
 )
 
 var (
@@ -17,7 +19,8 @@ var (
 	unlockSignals = []os.Signal{
 		os.Interrupt, syscall.SIGQUIT, syscall.SIGTERM, syscall.SIGKILL,
 	}
-	oldState syscall.Termios
+	oldState       syscall.Termios
+	echoStateSaved bool // oldState holds terminal settings we changed
 )
 
 type window struct {
@@ -55,8 +58,27 @@ func TerminalSize() (rows, cols int, err error) {
 	return int(w.Row), int(w.Col), nil
 }
 
+// foreground reports whether the current process is in the foreground
+// process group of the terminal behind fd. Only the foreground process
+// group may change terminal settings: tcsetattr from a background process
+// group raises SIGTTOU, whose default action stops the process.
+func foreground(fd int) bool {
+	pgrp, err := unix.IoctlGetInt(fd, unix.TIOCGPGRP)
+	if err != nil {
+		return false
+	}
+	pgid, err := unix.Getpgid(0)
+	if err != nil {
+		return false
+	}
+	return pgrp == pgid
+}
+
 func lockEcho() error {
 	fd := tty.Fd()
+	if !foreground(int(fd)) {
+		return nil
+	}
 
 	if _, _, err := syscall.Syscall(sysIoctl, fd, ioctlReadTermios, uintptr(unsafe.Pointer(&oldState))); err != 0 {
 		return fmt.Errorf("error when puts the terminal connected to the given file descriptor: %w", err)
@@ -69,10 +91,15 @@ func lockEcho() error {
 	if _, _, e := syscall.Syscall(sysIoctl, fd, ioctlWriteTermios, uintptr(unsafe.Pointer(&newState))); e != 0 {
 		return fmt.Errorf("error update terminal settings: %w", e)
 	}
+	echoStateSaved = true
 	return nil
 }
 
 func unlockEcho() error {
+	if !echoStateSaved {
+		return nil
+	}
+	echoStateSaved = false
 	fd := tty.Fd()
 	if _, _, err := syscall.Syscall(sysIoctl, fd, ioctlWriteTermios, uintptr(unsafe.Pointer(&oldState))); err != 0 {
 		return fmt.Errorf("error restores the terminal connected to the given file descriptor: %w", err)
