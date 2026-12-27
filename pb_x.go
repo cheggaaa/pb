@@ -1,3 +1,4 @@
+//go:build (linux || darwin || freebsd || netbsd || openbsd || solaris || dragonfly || aix || zos) && (!appengine || !js)
 // +build linux darwin freebsd netbsd openbsd solaris dragonfly aix zos
 // +build !appengine !js
 
@@ -54,6 +55,22 @@ func terminalWidth() (int, error) {
 	return int(ws.Col), nil
 }
 
+// foreground reports whether the current process is in the foreground
+// process group of the terminal behind fd. Only the foreground process
+// group may change terminal settings: tcsetattr from a background process
+// group raises SIGTTOU, whose default action stops the process.
+func foreground(fd int) bool {
+	pgrp, err := unix.IoctlGetInt(fd, unix.TIOCGPGRP)
+	if err != nil {
+		return false
+	}
+	pgid, err := unix.Getpgid(0)
+	if err != nil {
+		return false
+	}
+	return pgrp == pgid
+}
+
 func lockEcho() (shutdownCh chan struct{}, err error) {
 	echoLockMutex.Lock()
 	defer echoLockMutex.Unlock()
@@ -63,21 +80,21 @@ func lockEcho() (shutdownCh chan struct{}, err error) {
 		}
 
 		fd := int(tty.Fd())
+		if foreground(fd) {
+			origTermStatePtr, err = unix.IoctlGetTermios(fd, ioctlReadTermios)
+			if err != nil {
+				return nil, fmt.Errorf("Can't get terminal settings: %v", err)
+			}
 
-		origTermStatePtr, err = unix.IoctlGetTermios(fd, ioctlReadTermios)
-		if err != nil {
-			return nil, fmt.Errorf("Can't get terminal settings: %v", err)
+			oldTermios := *origTermStatePtr
+			newTermios := oldTermios
+			newTermios.Lflag &^= syscall.ECHO
+			newTermios.Lflag |= syscall.ICANON | syscall.ISIG
+			newTermios.Iflag |= syscall.ICRNL
+			if err := unix.IoctlSetTermios(fd, ioctlWriteTermios, &newTermios); err != nil {
+				return nil, fmt.Errorf("Can't set terminal settings: %v", err)
+			}
 		}
-
-		oldTermios := *origTermStatePtr
-		newTermios := oldTermios
-		newTermios.Lflag &^= syscall.ECHO
-		newTermios.Lflag |= syscall.ICANON | syscall.ISIG
-		newTermios.Iflag |= syscall.ICRNL
-		if err := unix.IoctlSetTermios(fd, ioctlWriteTermios, &newTermios); err != nil {
-			return nil, fmt.Errorf("Can't set terminal settings: %v", err)
-		}
-
 	}
 	shutdownCh = make(chan struct{})
 	go catchTerminate(shutdownCh)
