@@ -162,7 +162,7 @@ func TestElementSpeed(t *testing.T) {
 				t.Errorf("Unexpected result[%d]: '%s' vs '%s'", i, r, w)
 			}
 		} else if state.finished {
-			if w := "58 p/s"; r != w {
+			if w := "53 p/s"; r != w {
 				t.Errorf("Unexpected result[%d]: '%s' vs '%s'", i, r, w)
 			}
 			state.time = state.time.Add(-time.Hour)
@@ -305,5 +305,21 @@ func BenchmarkBar(b *testing.B) {
 				ElementBar(state, args...)
 			}
 		})
+	}
+}
+
+func TestElementSpeedFinishedWithPresetValue(t *testing.T) {
+	state := testState(1000, 500, 0, false)
+	state.id = 1
+	state.time = time.Now()
+	if r := ElementSpeed(state); r != "? p/s" {
+		t.Errorf("Unexpected first result: '%s'", r)
+	}
+	state.id = 2
+	state.current = 600
+	state.time = state.time.Add(10 * time.Second)
+	state.finished = true
+	if r := ElementSpeed(state); r != "10 p/s" {
+		t.Errorf("Unexpected finished speed: '%s' vs '10 p/s'", r)
 	}
 }

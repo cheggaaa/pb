@@ -55,7 +55,9 @@ func (s *speed) reset(state *State) {
 
 func (s *speed) absValue(state *State) float64 {
 	if dur := state.Time().Sub(s.startTime); dur > 0 {
-		return float64(state.Value()) / dur.Seconds()
+		if diff := state.Value() - s.startValue; diff > 0 {
+			return float64(diff) / dur.Seconds()
+		}
 	}
 	return 0
 }
